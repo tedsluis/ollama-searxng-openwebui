@@ -6,7 +6,7 @@ openwebuiPort = "8080"
 
 [components.ollama]
 # renovate: datasource=docker depName=docker.io/ollama/ollama versioning=semver
-containerTag = "0.40.14"
+containerTag = "0.40.22"
 modelsPath = "/usr/share/ollama/.ollama"
 gpuOverhead = "134217728"
 keepAlive = "15m"
@@ -30,7 +30,7 @@ githubRepo = "tedsluis/ollama-searxng-openwebui"
 
 [components.monitoring]
 # Onder dit GPU-aandeel van een geladen model volgt een melding
-minGpuPercent = "40"
+minGpuPercent = "20"
 # Vast testmodel voor de dagelijkse meting, bij voorkeur een dat volledig in VRAM past
 perfModel = "Gemma3:4b"
 # Ondergrens in tokens/s: neem ongeveer de helft van de gemeten waarde
