@@ -38,7 +38,7 @@
     {
       "description": "Docker Hub returns no release timestamps here, so minimumReleaseAge cannot work; update weekly instead to skip short-lived releases",
       "matchDepNames": ["docker.io/ollama/ollama", "docker.io/searxng/searxng"],
-      "schedule": ["* 0-6 * * 1"]
+      "schedule": ["* * * * 1"]
     }
   ]
 }

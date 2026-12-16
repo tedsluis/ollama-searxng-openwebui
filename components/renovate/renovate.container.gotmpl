@@ -17,5 +17,7 @@ Environment=RENOVATE_REPOSITORY_CACHE=enabled
 Volume=renovate-cache:/tmp/renovate:U
 
 [Service]
+# After resume from suspend DNS may not be up yet; wait at most 5 minutes
+ExecStartPre=/usr/bin/timeout 300 /usr/bin/sh -c 'until getent hosts ghcr.io >/dev/null; do sleep 5; done'
 Type=oneshot
 TimeoutStartSec=1800

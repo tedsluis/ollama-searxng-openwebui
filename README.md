@@ -417,8 +417,8 @@ Image tags are pinned in `attributes/vault.toml`. Do not pull images by hand; **
 | Image | Policy (`renovate.json`) |
 | :--- | :--- |
 | `ghcr.io/renovatebot/renovate` | Merged automatically. |
-| `docker.io/searxng/searxng` | Merged automatically; pull requests are only created on Mondays between 00:00 and 06:59. |
-| `docker.io/ollama/ollama` | Patch releases merged automatically (Mondays 00:00–06:59); minor and major releases need a manual review. |
+| `docker.io/searxng/searxng` | Merged automatically; pull requests are only created on Mondays. |
+| `docker.io/ollama/ollama` | Patch releases merged automatically (Mondays); minor and major releases need a manual review. |
 | `ghcr.io/open-webui/open-webui` | Never merged automatically; review every pull request, because patch releases can include database migrations. |
 
 ```bash
