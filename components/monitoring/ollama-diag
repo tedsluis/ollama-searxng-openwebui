@@ -65,7 +65,7 @@ unload_all() {
 # Loads a model the real way and reports where it ends up.
 # Sets the global variables GPU_PCT, TPS, VRAM_MIB and CUDA_FAIL.
 load_test() {  # load_test <model> [num_predict] [num_ctx]
-  local model=$1 predict=${2:-32} ctx=${3:-} since body resp ps
+  local want model=$1 predict=${2:-32} ctx=${3:-} since body resp ps
   GPU_PCT=-1; TPS=0; VRAM_MIB=0; CUDA_FAIL=0
   since=$(now)
   sleep 1
@@ -80,8 +80,9 @@ load_test() {  # load_test <model> [num_predict] [num_ctx]
   fi
   TPS=$(jq -r 'if (.eval_duration // 0) > 0
                then (.eval_count / .eval_duration * 1e9 * 10 | round / 10) else 0 end' <<<"$resp")
+  [[ ${model##*/} == *:* ]] && want=$model || want=$model:latest
   ps=$(api /api/ps)
-  GPU_PCT=$(jq -r --arg m "$model" '
+  GPU_PCT=$(jq -r --arg m "$want" '
     [(.models // [])[] | select((.size // 0) > 0)
      | select((.name | ascii_downcase) == ($m | ascii_downcase))
      | ((.size_vram // 0) * 100 / .size | floor)] | (.[0] // -1)' <<<"$ps")
