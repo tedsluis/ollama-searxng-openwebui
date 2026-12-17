@@ -370,10 +370,11 @@ cd /opt/ollama-searxng-openwebui
 # 1. Modify a file (for example attributes/vault.toml or a .gotmpl template)
 vi attributes/vault.toml
 
-# 2. Commit and push to GitHub
-sudo git add -A
-sudo git commit -m "Describe the change"
-sudo git push origin main
+# 2. Commit and push to GitHub (as your normal user, never with sudo: root-owned files in .git break later pulls)
+git pull --ff-only
+git add -A
+git commit -m "Describe the change"
+git push origin main
 
 # 3. Either wait for materia-sync (at most 15 minutes), or apply immediately
 sudo materia plan -c /etc/materia/config.toml
