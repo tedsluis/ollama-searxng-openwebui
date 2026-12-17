@@ -1,3 +1,7 @@
+[Unit]
+Description=End-to-end healthcheck of the AI stack (via Materia)
+OnFailure=notify-failure@%n.service
+
 [Service]
 Type=oneshot
 Environment=OLLAMA_URL=http://127.0.0.1:{{ .ollamaPort }}

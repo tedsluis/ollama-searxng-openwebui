@@ -312,7 +312,12 @@ When `materia update` runs, Materia renders the templates to these host paths:
 * **Component data:** `/var/lib/materia/components/<component>/` — for example `searxng/settings.yml`, `searxng/limiter.toml`, `open-webui/open-webui.env`, `monitoring/ollama-gpu-check`, `monitoring/ollama-perf-check`, `monitoring/ollama-diag`, `monitoring/ollama-bench`
 
 ### 3.9 Automated GitOps Sync (`materia-sync.timer`)
-A host-managed timer pulls the repository and applies changes every 15 minutes. The units live in `/etc/systemd/system/materia-sync.{service,timer}` and are not part of this repository. The service runs `materia update -c /etc/materia/config.toml`, has a 30-minute timeout and triggers `notify-failure@` when it fails.
+A host-managed timer pulls the repository and applies changes every 15 minutes. The units live in `/etc/systemd/system/materia-sync.{service,timer}` and are not part of this repository. The service runs `materia update -c /etc/materia/config.toml`, has a 30-minute timeout and triggers `notify-failure@` when it fails. A drop-in (`materia-sync.service.d/override.conf`) makes it wait at most 5 minutes for DNS, because the timer also fires right after resume from suspend:
+
+```ini
+[Service]
+ExecStartPre=/usr/bin/timeout 300 /usr/bin/sh -c 'until getent hosts github.com >/dev/null; do sleep 5; done'
+```
 
 ```bash
 systemctl cat materia-sync.service materia-sync.timer    # show the units
@@ -441,7 +446,7 @@ Every failing unit of this stack sends a message to the ntfy topic in `/etc/mate
 | `open-webui-backup.service` | Daily at 03:30 | The database backup fails. |
 | `renovate.service`, `materia-sync.service` | Every 6 hours / every 15 minutes | The run fails. |
 
-The thresholds are in `attributes/vault.toml` under `[components.monitoring]`: `minGpuPercent = "40"`, `perfModel = "Gemma3:4b"`, `perfMinTps = "30"`. `Gemma3:4b` reaches about 62 tokens/s on the GPU and about 19 on the CPU, so the threshold separates the two.
+The thresholds are in `attributes/vault.toml` under `[components.monitoring]`: `minGpuPercent = "20"`, `perfModel = "Gemma3:4b"`, `perfMinTps = "30"`. `Gemma3:4b` reaches about 62 tokens/s on the GPU and about 19 on the CPU, so the threshold separates the two.
 
 ```bash
 sudo systemctl start stack-healthcheck.service; journalctl -u stack-healthcheck -n 15 --no-pager
