@@ -25,7 +25,7 @@ dataPath = "/opt/open-webui"
 
 [components.renovate]
 # renovate: datasource=docker depName=ghcr.io/renovatebot/renovate versioning=semver
-containerTag = "45.43.8"
+containerTag = "45.44.4"
 githubRepo = "tedsluis/ollama-searxng-openwebui"
 
 [components.monitoring]
