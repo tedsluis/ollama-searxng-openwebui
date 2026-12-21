@@ -23,6 +23,9 @@ Notify=healthy
 # One backup per image version, taken before the first start (and thus before DB migrations); never overwritten
 ExecStartPre=/usr/bin/sh -c 'mkdir -p {{ .dataPath }}/backup && for f in webui.db webui.db-wal webui.db-shm; do if [ -f {{ .dataPath }}/$$f ]; then cp -a --update=none {{ .dataPath }}/$$f {{ .dataPath }}/backup/$$f.pre-{{ .containerTag }}; fi; done'
 TimeoutStartSec=900
+# Restart=on-failure keeps the unit out of the 'failed' state, so OnFailure= alone never fires:
+# send the notification after every failed run instead
+ExecStopPost=/usr/bin/sh -c '[ "$$SERVICE_RESULT" = success ] || systemctl start --no-block notify-failure@%n.service'
 Restart=on-failure
 RestartSec=5
 RestartSteps=5

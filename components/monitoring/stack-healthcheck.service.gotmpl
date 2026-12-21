@@ -1,5 +1,7 @@
 [Unit]
 Description=End-to-end healthcheck of the AI stack (via Materia)
+# Wait for a running rollout: Materia restarts the containers and the check would fail
+After=materia-sync.service
 OnFailure=notify-failure@%n.service
 
 [Service]

@@ -1,0 +1,19 @@
+[Unit]
+Description=Fast-forward the local working copy of the GitOps repository (via Materia)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User={{ .repoUser }}
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+ReadWritePaths={{ .repoPath }}
+# After resume from suspend DNS may not be up yet; wait at most 5 minutes
+ExecStartPre=/usr/bin/timeout 300 /usr/bin/sh -c 'until getent hosts github.com >/dev/null; do sleep 5; done'
+# Fetch over HTTPS (public repository), so that no SSH key or agent is needed
+ExecStart=/usr/bin/git -C {{ .repoPath }} fetch --quiet https://github.com/{{ .githubRepo }}.git +refs/heads/main:refs/remotes/origin/main
+# Only fast-forward, and only when 'main' is checked out: local commits and other branches are never touched
+ExecStart=/usr/bin/sh -c 'cd {{ .repoPath }} && if [ "$$(git symbolic-ref --short -q HEAD)" = main ]; then git merge --ff-only --quiet origin/main || echo "main cannot be fast-forwarded (local commits or changes); left as it is"; else echo "branch main is not checked out; only fetched"; fi'

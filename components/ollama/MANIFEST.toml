@@ -1,3 +1,7 @@
+[Settings]
+# Pull the new image before the service is restarted (see README 4.4)
+PostScript = "ollama-prepull.sh"
+
 [Defaults]
 modelsPath = "/usr/share/ollama/.ollama"
 gpuOverhead = "134217728"

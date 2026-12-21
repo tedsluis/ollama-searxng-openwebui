@@ -1,0 +1,33 @@
+#!/usr/bin/bash
+# Removes old image tags of this stack.
+# Per repository the newest KEEP_TAGS tags stay (current version plus rollback),
+# and an image that a container uses is never removed. Other images on the host are left alone.
+set -euo pipefail
+: "${IMAGE_REPOS:?}"
+keep=${KEEP_TAGS:-2}
+
+in_use=$(podman ps -a --no-trunc --format '{{.ImageID}}' | sort -u)
+removed=0
+
+for repo in $IMAGE_REPOS; do
+  n=0
+  # Newest first
+  while read -r ref id; do
+    [ -n "$ref" ] || continue
+    n=$((n + 1))
+    if [ "$n" -le "$keep" ] || grep -qx "$id" <<<"$in_use"; then
+      continue
+    fi
+    if podman rmi "$ref" >/dev/null; then
+      echo "removed ${ref}"
+      removed=$((removed + 1))
+    else
+      echo "WARNING: could not remove ${ref}" >&2
+    fi
+  done < <(podman images --no-trunc --sort created --filter "reference=${repo}" \
+             --format '{{.Repository}}:{{.Tag}} {{.ID}}' | sed 's/ sha256:/ /')
+done
+
+podman image prune -f >/dev/null
+echo "removed ${removed} image tags; kept the newest ${keep} per repository"
+podman system df | sed -n '1,2p'

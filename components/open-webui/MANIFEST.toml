@@ -1,3 +1,7 @@
+[Settings]
+# Pull the new image before the service is restarted (see README 4.4)
+PostScript = "open-webui-prepull.sh"
+
 [Defaults]
 dataPath = "/opt/open-webui"
 

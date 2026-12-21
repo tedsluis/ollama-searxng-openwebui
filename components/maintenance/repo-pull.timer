@@ -1,0 +1,9 @@
+[Unit]
+Description=Fast-forward the local working copy of the GitOps repository every 30 minutes
+
+[Timer]
+OnCalendar=*:10/30
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target

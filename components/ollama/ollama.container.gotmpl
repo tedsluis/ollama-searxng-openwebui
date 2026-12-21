@@ -34,6 +34,9 @@ ExecStartPre=/usr/bin/mkdir -p /run/cdi
 ExecStartPre=-/usr/bin/nvidia-modprobe -u -c=0
 ExecStartPre=nvidia-ctk cdi generate --output=/run/cdi/nvidia.yaml
 TimeoutStartSec=900
+# Restart=on-failure keeps the unit out of the 'failed' state, so OnFailure= alone never fires:
+# send the notification after every failed run instead
+ExecStopPost=/usr/bin/sh -c '[ "$$SERVICE_RESULT" = success ] || systemctl start --no-block notify-failure@%n.service'
 Restart=on-failure
 RestartSec=5
 RestartSteps=5

@@ -1,0 +1,11 @@
+[Unit]
+Description=Remove old container images of the AI stack (via Materia)
+# Never prune while a rollout is pulling or restarting
+After=materia-sync.service
+OnFailure=notify-failure@%n.service
+
+[Service]
+Type=oneshot
+Environment="IMAGE_REPOS=docker.io/ollama/ollama docker.io/searxng/searxng ghcr.io/open-webui/open-webui ghcr.io/renovatebot/renovate"
+Environment=KEEP_TAGS={{ .keepImageTags }}
+ExecStart=/usr/bin/bash {{ m_dataDir "maintenance" }}/image-prune

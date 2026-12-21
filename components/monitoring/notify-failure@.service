@@ -4,4 +4,4 @@ Description=Send failure notification for %i
 [Service]
 Type=oneshot
 EnvironmentFile=/etc/materia/notify.env
-ExecStart=/usr/bin/sh -c 'systemctl status --no-pager --lines=15 "%i" 2>&1 | head -c 3000 | curl -fsS -m 15 --retry 10 --retry-delay 15 --retry-all-errors -H "Title: %H: %i failed" -H "Priority: high" -H "Tags: rotating_light" --data-binary @- "$${NTFY_URL}"'
+ExecStart=/usr/bin/sh -c 'systemctl status --no-pager --lines=15 "%i" 2>&1 | head -c 3000 | curl -fsS -o /dev/null -m 15 --retry 10 --retry-delay 15 --retry-all-errors -H "Title: %H: %i failed" -H "Priority: high" -H "Tags: rotating_light" --data-binary @- "$${NTFY_URL}"'

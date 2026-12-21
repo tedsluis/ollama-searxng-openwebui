@@ -15,6 +15,8 @@ Environment=LOG_LEVEL=info
 Environment=RENOVATE_ONBOARDING=false
 Environment=RENOVATE_REPOSITORY_CACHE=enabled
 Volume=renovate-cache:/tmp/renovate:U
+# podman run stays attached (Type=oneshot) and already writes to the journal; the journald driver would log every line twice
+LogDriver=passthrough
 
 [Service]
 # After resume from suspend DNS may not be up yet; wait at most 5 minutes

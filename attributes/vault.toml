@@ -1,5 +1,5 @@
 [globals]
-#cpuPinList = "0,2,4,6,8,10,12,13,14,15,16,17,18,19"
+githubRepo = "tedsluis/ollama-searxng-openwebui"
 ollamaPort = "11434"
 searxngPort = "8112"
 openwebuiPort = "8080"
@@ -26,7 +26,6 @@ dataPath = "/opt/open-webui"
 [components.renovate]
 # renovate: datasource=docker depName=ghcr.io/renovatebot/renovate versioning=semver
 containerTag = "45.44.5"
-githubRepo = "tedsluis/ollama-searxng-openwebui"
 
 [components.monitoring]
 # Onder dit GPU-aandeel van een geladen model volgt een melding
@@ -35,3 +34,10 @@ minGpuPercent = "20"
 perfModel = "Gemma3:4b"
 # Ondergrens in tokens/s: neem ongeveer de helft van de gemeten waarde
 perfMinTps = "30"
+
+[components.maintenance]
+# Local working copy that repo-pull.service keeps up to date, and the user who owns it
+repoPath = "/opt/ollama-searxng-openwebui"
+repoUser = "tedsluis"
+# Number of image tags per repository that image-prune.service keeps
+keepImageTags = "2"

@@ -1,12 +1,13 @@
 # Local AI Stack GitOps: Ollama + SearXNG + Open WebUI (Podman Quadlets & Materia)
 
-This repository contains the complete declarative GitOps configuration for a local AI platform on **Fedora Linux**. It consists of five Materia components:
+This repository contains the complete declarative GitOps configuration for a local AI platform on **Fedora Linux**. It consists of six Materia components:
 
 1. **ollama** — LLM inference server with NVIDIA GPU acceleration (CDI) and CPU pinning.
 2. **searxng** — Privacy-friendly metasearch engine with JSON output, used by Open WebUI for web search.
 3. **open-webui** — Web interface connected to Ollama, SearXNG and an OpenAI-compatible proxy (`genai-proxy`, see 4.9), plus database backups.
 4. **renovate** — Self-hosted Renovate that proposes container image updates as pull requests.
 5. **monitoring** — Health checks, a daily throughput check and failure notifications via ntfy.
+6. **maintenance** — Weekly cleanup of old container images and a timer that keeps the local working copy of this repository up to date.
 
 All image tags are pinned in `attributes/vault.toml` and updated by Renovate; nothing runs on `latest`.
 
@@ -36,6 +37,7 @@ flowchart LR
   Materia -->|deploys| OpenWebUI["open-webui.service (container)"]
   Materia -->|deploys| Renovate["renovate.service (one‑shot)"]
   Materia -->|deploys| Monitoring["Monitoring units (timers & services)"]
+  Materia -->|deploys| Maintenance["Maintenance units (image-prune, repo-pull)"]
 
   %% Inter‑component relationships
   subgraph Connections["Runtime connections"]
@@ -90,7 +92,7 @@ flowchart LR
   classDef alert fill:#ffebee,stroke:#b71c1c,stroke-width:1px;
   classDef volume fill:#e8f5e9,stroke:#2e7d32,stroke-width:1px;
 
-  class Host,Material,OpenWebUI,Searxng,Ollama,Renovate,Monitoring component;
+  class Host,Materia,OpenWebUI,Searxng,Ollama,Renovate,Monitoring,Maintenance component;
   class MateriaTimer,MonitorTimer timer;
   class Notify alert;
   class OllamaVol,OpenWebUIDir,GenaiProxyVol volume;
@@ -105,8 +107,8 @@ This configuration is tuned for the following host:
 | :--- | :--- | :--- |
 | **OS** | Fedora 45 Linux | SELinux `enforcing`, systemd, Podman 6.1 (Materia requires 5.4 or higher) |
 | **CPU** | Intel Core i5 (14th Gen) | 20 logical CPUs on **14 physical cores**:<br>• **6 P-cores** (CPUs `0-11`, two threads each, up to 5000 MHz)<br>• **8 E-cores** (CPUs `12-19`, up to 3700 MHz)<br>• Energy profile: `tuned` set to `throughput-performance` |
-| **Memory & Storage** | 64 GB DDR5 RAM & 1 TB NVMe SSD | Enough RAM to run the part of a model that does not fit in VRAM. |
-| **GPU** | NVIDIA RTX A2000 12GB | • **12,282 MB VRAM**<br>• **PCIe Gen4 x16**, Bus ID `PCI:1:0:0`<br>• **70 W power cap** (via PCIe slot)<br>• **Driver:** `620.70.06` (CUDA `13.5`) |
+| **Memory & Storage** | 64 GB DDR5 RAM & 2 TB NVMe SSD | Enough RAM to run the part of a model that does not fit in VRAM. |
+| **GPU** | NVIDIA RTX A2000 12GB | • **12,282 MB VRAM**<br>• **PCIe Gen4 x16**, Bus ID `PCI:1:0:0`<br>• **70 W power cap** (via PCIe slot)<br>• **Driver:** `620.73.04` (CUDA `13.5`) |
 
 ### 1.1 Ollama Settings
 
@@ -146,43 +148,59 @@ Measured with `ollama-diag bench` (second run, 200 tokens, 16k context). Use the
 
 Without the GPU the same models reach 3 to 23 tokens/s (`Gemma3:4b`: 19, `gpt-oss:20b`: 14).
 
+### 1.3 SearXNG Settings
+
+`components/searxng/settings.yml` extends the SearXNG defaults: JSON output is enabled (required by Open WebUI and `mcp-searxng`), the Tor engines are removed, the limiter is off and slow engines are cut off after 3 to 6 seconds.
+
+`general.contact_url` is set to the URL of this repository. The `wikipedia`, `wikidata` and `openstreetmap` engines refuse to load without it, because those services require a contact address in the User-Agent. SearXNG sends this URL to those three services with every search.
+
 ---
 
 ## 2. Repository Structure
 
 ```text
 ollama-searxng-openwebui/
-├── MANIFEST.toml                               # Assigns the five components to hostname 'fedora'
+├── MANIFEST.toml                               # Assigns the six components to the Materia host name 'fedora'
 ├── README.md                                   # This documentation
 ├── renovate.json                               # Renovate update policy (see 4.4)
 ├── attributes/
 │   └── vault.toml                              # Central variables: ports, paths, image tags, CPU pinning, thresholds
 └── components/
     ├── ollama/
-    │   ├── MANIFEST.toml                       # Defaults and service definition (timeout 900 s)
-    │   └── ollama.container.gotmpl             # Quadlet template for Ollama (GPU via CDI)
+    │   ├── MANIFEST.toml                       # Defaults, PostScript and service definition (timeout 900 s)
+    │   ├── ollama.container.gotmpl             # Quadlet template for Ollama (GPU via CDI)
+    │   └── ollama-prepull.sh.gotmpl            # Pulls the new image before the restart (see 4.4)
     ├── searxng/
     │   ├── MANIFEST.toml                       # Restarts searxng.service when settings.yml or limiter.toml changes
     │   ├── searxng.container.gotmpl            # Quadlet template for SearXNG (127.0.0.1:8112)
-    │   ├── settings.yml                        # SearXNG settings: JSON output, Tor engines removed, timeouts
+    │   ├── searxng-prepull.sh.gotmpl           # Pulls the new image before the restart (see 4.4)
+    │   ├── settings.yml                        # SearXNG settings: JSON output, contact URL, Tor engines removed, timeouts
     │   └── limiter.toml                        # Intentionally empty; silences a startup warning
     ├── open-webui/
     │   ├── MANIFEST.toml                       # Restarts open-webui.service when open-webui.env changes
     │   ├── open-webui.container.gotmpl         # Quadlet template for Open WebUI (127.0.0.1:8080)
     │   ├── open-webui.env.gotmpl               # Environment file template
+    │   ├── open-webui-prepull.sh.gotmpl        # Pulls the new image before the restart (see 4.4)
     │   ├── open-webui-backup.service.gotmpl    # Daily online backup of the SQLite database
     │   └── open-webui-backup.timer             # Runs the backup at 03:30
     ├── renovate/
     │   ├── MANIFEST.toml                       # Timer only; the container is never restarted by Materia
     │   ├── renovate.container.gotmpl           # One-shot Renovate run
     │   └── renovate.timer                      # Every 6 hours
+    ├── maintenance/
+    │   ├── MANIFEST.toml                       # Registers both timers
+    │   ├── image-prune                         # Script: removes old image tags of this stack (see 4.4)
+    │   ├── image-prune.service.gotmpl          # Unit for the image cleanup
+    │   ├── image-prune.timer                   # Weekly, Sunday 05:00
+    │   ├── repo-pull.service.gotmpl            # Fast-forwards the local working copy (see 4.1)
+    │   └── repo-pull.timer                     # Every 30 minutes
     └── monitoring/
         ├── MANIFEST.toml                       # Registers both timers
         ├── notify-failure@.service             # Sends an ntfy message when a unit fails
         ├── ollama-diag                         # Tool: diagnostics, trigger test and benchmark (see 4.7)
         ├── ollama-bench                        # Tool: quick tokens/s measurement of one model
         ├── stack-healthcheck.service.gotmpl    # End-to-end health check (see 4.5)
-        ├── stack-healthcheck.timer             # Every 15 minutes
+        ├── stack-healthcheck.timer             # Every 15 minutes (minute 07, 22, 37 and 52)
         ├── ollama-gpu-check                    # Script: is the loaded model on the GPU?
         ├── ollama-perf-check                   # Script: tokens/s of a fixed model against a threshold
         ├── ollama-perf-check.service.gotmpl    # Unit for the throughput check
@@ -207,10 +225,10 @@ sudo systemctl enable --now nvidia-persistenced
 ### 3.2 NVIDIA Container Toolkit & CDI (Container Device Interface)
 Podman passes the GPU (`nvidia.com/gpu=all`) to the Ollama container through a CDI specification. The specification is **generated automatically** at every start of `ollama.service` (`ExecStartPre=nvidia-ctk cdi generate --output=/run/cdi/nvidia.yaml`), so it always matches the installed driver. There is no `/etc/cdi/nvidia.yaml`, and nothing has to be re-run after a driver update.
 
-The host only needs the `nvidia-ctk` binary (version 1.17.4 at `/usr/sbin/nvidia-ctk` on this host):
+The host only needs the `nvidia-ctk` binary (version 1.17.4 at `/usr/bin/nvidia-ctk` on this host, from the Fedora package `golang-github-nvidia-container-toolkit`):
 ```bash
 # Install the toolkit if nvidia-ctk is missing
-sudo dnf install -y nvidia-container-toolkit
+sudo dnf install -y golang-github-nvidia-container-toolkit
 
 # Verify after ollama.service has started (shows nvidia.com/gpu=0 and nvidia.com/gpu=all)
 nvidia-ctk cdi list
@@ -298,18 +316,26 @@ sudo systemctl start materia-sync.timer
 This file is host-specific and not in Git. On this host it defines:
 * the Git source over **HTTPS** (the repository is public, so no SSH key is stored on the server), branch `main`;
 * file-based attributes with `base_dir = "attributes"`;
-* `hostname = "fedora"`, which must match the host entry in `MANIFEST.toml`;
+* `hostname = "fedora"`, which must match the host entry in `MANIFEST.toml`. This is the name Materia uses for the host; it is independent of the hostname of the operating system (see below);
 * a file lock, so that two Materia runs cannot overlap;
 * a service timeout of 900 seconds.
 
 Show the effective configuration with `sudo materia config -c /etc/materia/config.toml`.
 
+The operating system has the static hostname `fedora-pc`. Without a static hostname the name changed between `fedora` and `fedora-pc.lan` (assigned by DHCP), which made the journal and the notification titles inconsistent. Set it once:
+
+```bash
+sudo hostnamectl set-hostname fedora-pc
+hostnamectl --static          # must print fedora-pc
+```
+
 ### 3.8 Host Paths Generated by Materia
 When `materia update` runs, Materia renders the templates to these host paths:
 * **Local Git cache:** `/var/lib/materia/source/`
 * **Quadlets:** `/etc/containers/systemd/<component>/` — `ollama.container`, `searxng.container`, `open-webui.container`, `renovate.container`
-* **Plain systemd units:** `/etc/systemd/system/` — `stack-healthcheck.{service,timer}`, `ollama-perf-check.{service,timer}`, `notify-failure@.service`, `open-webui-backup.{service,timer}`, `renovate.timer`
-* **Component data:** `/var/lib/materia/components/<component>/` — for example `searxng/settings.yml`, `searxng/limiter.toml`, `open-webui/open-webui.env`, `monitoring/ollama-gpu-check`, `monitoring/ollama-perf-check`, `monitoring/ollama-diag`, `monitoring/ollama-bench`
+* **Plain systemd units:** `/etc/systemd/system/` — `stack-healthcheck.{service,timer}`, `ollama-perf-check.{service,timer}`, `notify-failure@.service`, `open-webui-backup.{service,timer}`, `renovate.timer`, `image-prune.{service,timer}`, `repo-pull.{service,timer}`
+* **Component data:** `/var/lib/materia/components/<component>/` — for example `searxng/settings.yml`, `searxng/limiter.toml`, `open-webui/open-webui.env`, `monitoring/ollama-gpu-check`, `monitoring/ollama-perf-check`, `monitoring/ollama-diag`, `monitoring/ollama-bench`, `maintenance/image-prune`
+* **Scripts:** `/usr/local/bin/` — `ollama-prepull.sh`, `searxng-prepull.sh`, `open-webui-prepull.sh`. Materia installs every resource that ends in `.sh` here and runs these three as `PostScript` (see 4.4).
 
 ### 3.9 Automated GitOps Sync (`materia-sync.timer`)
 A host-managed timer pulls the repository and applies changes every 15 minutes. The units live in `/etc/systemd/system/materia-sync.{service,timer}` and are not part of this repository. The service runs `materia update -c /etc/materia/config.toml`, has a 30-minute timeout and triggers `notify-failure@` when it fails. A drop-in (`materia-sync.service.d/override.conf`) makes it wait at most 5 minutes for DNS, because the timer also fires right after resume from suspend:
@@ -326,12 +352,14 @@ systemctl list-timers materia-sync.timer                 # next and last run
 
 A push to `main` is therefore rolled out within 15 minutes without any manual step.
 
+The timer fires at minute 00, 15, 30 and 45. `stack-healthcheck.timer` is offset to minute 07, 22, 37 and 52, and `stack-healthcheck.service` and `image-prune.service` are ordered after `materia-sync.service`, so they wait for a rollout that is still running.
+
 ### 3.10 Host Tools (`/usr/local/bin`)
 * **`jq`** is required by the monitoring scripts and tools: `sudo dnf install -y jq`.
 * **`ollama-diag`** — diagnostics, trigger test and benchmark (see 4.7).
 * **`ollama-bench`** — quick tokens/s measurement of one model: `ollama-bench <model> [num_thread] [num_ctx]`.
 
-Both tools are versioned in `components/monitoring/` and deployed by Materia to `/var/lib/materia/components/monitoring/`. Materia does not place anything in `/usr/local/bin`, so the commands `ollama-diag` and `ollama-bench` only exist after you create these wrappers once on the host. The wrappers never need to change:
+Both tools are versioned in `components/monitoring/` and deployed by Materia to `/var/lib/materia/components/monitoring/`. Materia only places resources that end in `.sh` in `/usr/local/bin`, so the commands `ollama-diag` and `ollama-bench` only exist after you create these wrappers once on the host. The wrappers never need to change:
 
 ```bash
 for t in ollama-diag ollama-bench; do
@@ -371,7 +399,7 @@ cd /opt/ollama-searxng-openwebui
 vi attributes/vault.toml
 
 # 2. Commit and push to GitHub (as your normal user, never with sudo: root-owned files in .git break later pulls)
-git pull --ff-only
+git pull --ff-only      # usually a no-op: repo-pull.timer keeps the working copy up to date
 git add -A
 git commit -m "Describe the change"
 git push origin main
@@ -379,6 +407,20 @@ git push origin main
 # 3. Either wait for materia-sync (at most 15 minutes), or apply immediately
 sudo materia plan -c /etc/materia/config.toml
 sudo materia update -c /etc/materia/config.toml
+```
+
+#### Automatic Pull of the Working Copy (`repo-pull.timer`)
+Renovate merges pull requests on GitHub several times a week, so the working copy in `/opt/ollama-searxng-openwebui` falls behind. `repo-pull.timer` runs every 30 minutes (minute 10 and 40) and starts `repo-pull.service`, which:
+
+* runs as the owner of the working copy (`repoUser` in `attributes/vault.toml`), never as root;
+* fetches `main` over HTTPS into `origin/main`, so that it needs no SSH key;
+* fast-forwards the local `main` branch, and only when `main` is checked out.
+
+Local commits, uncommitted changes and other branches are never changed. When `main` cannot be fast-forwarded, the service only logs that and still succeeds.
+
+```bash
+journalctl -u repo-pull.service -n 10 --no-pager    # result of the last runs
+sudo systemctl start repo-pull.service              # pull now
 ```
 
 ---
@@ -389,13 +431,13 @@ Quadlets are converted into systemd services by `/usr/lib/systemd/system-generat
 | Action | Command |
 | :--- | :--- |
 | **Status of the three main services** | `sudo systemctl status ollama.service searxng.service open-webui.service` |
-| **All timers of this stack** | `systemctl list-timers 'stack-healthcheck*' 'ollama-perf-check*' 'open-webui-backup*' 'renovate*' 'materia-sync*'` |
+| **All timers of this stack** | `systemctl list-timers 'stack-healthcheck*' 'ollama-perf-check*' 'open-webui-backup*' 'renovate*' 'materia-sync*' 'image-prune*' 'repo-pull*'` |
 | **Restart a specific service** | `sudo systemctl restart ollama.service` *(or `searxng`, `open-webui`)* |
 | **Test Quadlet generation manually (dry-run)** | `/usr/lib/systemd/system-generators/podman-system-generator --dryrun` |
 | **Reload units after a manual change** | `sudo systemctl daemon-reload` |
 | **Stream live logs** | `journalctl -u ollama.service -f` *(or `open-webui.service`, `searxng.service`)* |
 
-All three main services restart on failure with a backoff from 5 seconds up to 5 minutes, and trigger a notification when they fail.
+All three main services restart on failure with a backoff from 5 seconds up to 5 minutes, and they keep retrying. Because of these restarts a unit never reaches the `failed` state, so `OnFailure=` alone would never fire. Each service therefore has an `ExecStopPost=` line that starts `notify-failure@` after every run that did not end successfully (a crash, a container killed by its health check, or a failed start). A service that keeps crashing sends a notification for every attempt, at most one per 5 minutes. A normal stop or restart sends nothing.
 
 ---
 
@@ -430,7 +472,25 @@ Image tags are pinned in `attributes/vault.toml`. Do not pull images by hand; **
 ```bash
 sudo systemctl start renovate.service      # run Renovate now
 journalctl -u renovate.service -n 50       # result of the last run
-sudo podman image prune -f                 # remove dangling image layers
+```
+
+`renovate.container` sets `LogDriver=passthrough`. The Renovate unit is a one-shot whose `podman run` stays attached and already writes to the journal; with the default `journald` log driver every line was logged twice. `podman logs renovate` therefore shows nothing: use `journalctl`.
+
+#### Pre-Pull: No Downtime During the Download
+`ollama`, `searxng` and `open-webui` each have a `PostScript` in their `MANIFEST.toml` (`<component>-prepull.sh`). Materia runs it after the new Quadlet is written and before the service is restarted. The script pulls the new image while the old container keeps running, so an update interrupts the service for a few seconds instead of for the whole download (about 5 minutes for the 5 GB Ollama image). If the pull fails, the script logs a warning and the service start pulls the image itself, as before.
+
+`PostScript` is marked experimental in Materia v0.8.1. Check after a Materia upgrade that a rollout still logs `pulled <image>` before `Stopping ollama.service`:
+
+```bash
+journalctl -u materia-sync.service -u ollama.service --since -1d --no-pager | grep -E 'prepull|pulled|Stopping|Started'
+```
+
+#### Disk Cleanup (`image-prune.timer`)
+Every update leaves the previous image behind. `image-prune.timer` runs on Sunday at 05:00 and removes old tags of the four images of this stack. Per repository it keeps the newest `keepImageTags` tags (`2` in `attributes/vault.toml`: the current version and one for a rollback) and every image that a container uses. Images that do not belong to this stack are not touched, except for dangling layers.
+
+```bash
+sudo systemctl start image-prune.service; journalctl -u image-prune.service -n 20 --no-pager
+sudo podman system df                      # disk usage of images, containers and volumes
 ```
 
 Before the first start of a new Open WebUI version, the service copies the database to `/opt/open-webui/backup/webui.db.pre-<tag>` (see 4.6).
@@ -438,14 +498,16 @@ Before the first start of a new Open WebUI version, the service copies the datab
 ---
 
 ### 4.5 Monitoring & Alerting
-Every failing unit of this stack sends a message to the ntfy topic in `/etc/materia/notify.env` (`notify-failure@.service`). **Treat every `stack-healthcheck` notification as a real incident.**
+Every failing unit of this stack sends a message to the ntfy topic in `/etc/materia/notify.env` (`notify-failure@.service`). The answer of ntfy is discarded, so the topic name, which is the only secret, does not end up in the journal. `repo-pull.service` is the exception: it sends no notification. **Treat every `stack-healthcheck` notification as a real incident.**
 
 | Check | Schedule | Fails when |
 | :--- | :--- | :--- |
-| `stack-healthcheck.service` | Every 15 minutes | The Ollama API, the Open WebUI `/health` endpoint or the SearXNG `/healthz` endpoint does not answer; `nvidia-smi -L` fails inside the Ollama container; a loaded model is less than `minGpuPercent` on the GPU; or Ollama logged `failed to initialize CUDA` in the last 16 minutes. |
+| `stack-healthcheck.service` | Every 15 minutes (minute 07, 22, 37, 52); waits for a running `materia-sync` | The Ollama API, the Open WebUI `/health` endpoint or the SearXNG `/healthz` endpoint does not answer; `nvidia-smi -L` fails inside the Ollama container; a loaded model is less than `minGpuPercent` on the GPU; or Ollama logged `failed to initialize CUDA` in the last 16 minutes. |
 | `ollama-perf-check.service` | Daily at 04:15 | `perfModel` generates fewer than `perfMinTps` tokens per second (measured on the second, warmed-up run). |
 | `open-webui-backup.service` | Daily at 03:30 | The database backup fails. |
 | `renovate.service`, `materia-sync.service` | Every 6 hours / every 15 minutes | The run fails. |
+| `image-prune.service` | Weekly, Sunday 05:00 | The cleanup fails. |
+| `ollama.service`, `searxng.service`, `open-webui.service` | On every failed run | The container crashes, is killed by its health check or fails to start (see 4.2). |
 
 The thresholds are in `attributes/vault.toml` under `[components.monitoring]`: `minGpuPercent = "20"`, `perfModel = "Gemma3:4b"`, `perfMinTps = "30"`. `Gemma3:4b` reaches about 62 tokens/s on the GPU and about 19 on the CPU, so the threshold separates the two.
 

@@ -1,0 +1,13 @@
+#!/usr/bin/bash
+# Materia PostScript: runs after the new Quadlet is installed and before the service is restarted.
+# Pulling here keeps the old container running during the download.
+# A failed pull is not fatal: the service start then pulls the image itself.
+img=docker.io/ollama/ollama:{{ .containerTag }}
+if /usr/bin/podman image exists "$img"; then
+  echo "$img is already present"
+elif /usr/bin/podman pull -q "$img" >/dev/null; then
+  echo "pulled $img"
+else
+  echo "WARNING: pre-pull of $img failed; the service start will pull it" >&2
+fi
+exit 0

@@ -1,0 +1,10 @@
+[Defaults]
+keepImageTags = "2"
+
+[[Services]]
+Service = "image-prune.timer"
+Static = true
+
+[[Services]]
+Service = "repo-pull.timer"
+Static = true

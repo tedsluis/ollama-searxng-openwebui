@@ -3,6 +3,9 @@ use_default_settings:
     remove:
       - ahmia
       - torch
+general:
+  # Verplicht voor wikipedia, wikidata en openstreetmap: komt in de User-Agent naar die diensten
+  contact_url: https://github.com/tedsluis/ollama-searxng-openwebui
 search:
   safe_search: 0
   formats:

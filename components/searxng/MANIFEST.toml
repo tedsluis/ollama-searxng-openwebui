@@ -1,3 +1,7 @@
+[Settings]
+# Pull the new image before the service is restarted (see README 4.4)
+PostScript = "searxng-prepull.sh"
+
 [[Services]]
 Service = "searxng.service"
 RestartedBy = ["settings.yml", "limiter.toml"]
