@@ -6,7 +6,7 @@ openwebuiPort = "8080"
 
 [components.ollama]
 # renovate: datasource=docker depName=docker.io/ollama/ollama versioning=semver
-containerTag = "0.40.23"
+containerTag = "0.40.25"
 modelsPath = "/usr/share/ollama/.ollama"
 gpuOverhead = "134217728"
 keepAlive = "15m"
