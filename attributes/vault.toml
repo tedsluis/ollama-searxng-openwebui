@@ -25,7 +25,7 @@ dataPath = "/opt/open-webui"
 
 [components.renovate]
 # renovate: datasource=docker depName=ghcr.io/renovatebot/renovate versioning=semver
-containerTag = "45.49.13"
+containerTag = "45.50.1"
 
 [components.monitoring]
 # Onder dit GPU-aandeel van een geladen model volgt een melding
